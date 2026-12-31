@@ -38,14 +38,15 @@
     const c = parts(ms), before = W.nights.get(c.day - 1), today = parts(Date.now()).day, morning = c.hour < 12 && before && c.hour < Math.max(9, Math.min(12, before.gone));
     return { night: morning ? before : W.nights.get(c.day), morning: morning && c.hour >= LEAVE && c.day === today, today };
   };
-  const nightName = (n, today) => n.day === today ? "tonight" : n.day === today - 1 ? "last night" : n.day === today + 1 ? "tomorrow night" : dayName(n.day * DAY + 18 * HOUR, "long") + " night";
+  const nightName = (n, today) => parts(Date.now()).hour < LEAVE && (n.day === today - 1 || n.day === today) ? (n.day === today ? dayName(n.day * DAY + 18 * HOUR, "long") + " night" : "tonight")   // after midnight, tonight is still the night going on
+    : n.day === today ? "tonight" : n.day === today - 1 ? "last night" : n.day === today + 1 ? "tomorrow night" : dayName(n.day * DAY + 18 * HOUR, "long") + " night";
   const iceText = n => { const from = hourText(HOME + n.first); return n.gone === 99 ? `${n.why} from ${from}, all morning.` : `${n.why} from ${from} until ${hourText(n.gone)}.`; };
   const showAnswer = ms => {
     const found = answerAt(ms), n = pinned ?? found.night, morning = !pinned && found.morning, today = found.today, box = $("answer"); if (!n) { box.dataset.yes = ""; $("answerTitle").textContent = "No answer for this night"; $("answerText").textContent = "It is too far ahead."; return; }
     const past = n.day < today && !morning;
     box.dataset.yes = n.yes ? 1 : 0; $("answerIcon").setAttribute("href", n.yes ? "#i-flake" : "#i-check");
     $("answerTitle").textContent = morning ? (n.yes ? "Icy glass" : "Clear glass") + " this morning" : (n.yes ? "Covers on " : "No covers ") + nightName(n, today);
-    $("answerText").textContent = morning ? (n.yes ? (n.gone === 99 ? "It stays icy all morning." : `Clear by ${hourText(n.gone)}.`) : "Nothing to scrape.") : n.yes ? `${n.why} ${n.gone === 99 ? "all morning" : "until " + hourText(n.gone)}.` + (past ? "" : n.gone === 99 ? " Leaving later won't help." : " Leaving later? Skip it.") : `Low ${deg(n.low)}. ` + (n.reason || "Too warm for ice.");
+    $("answerText").textContent = morning ? (n.yes ? (n.gone === 99 ? "It stays icy all morning." : `Clear by ${hourText(n.gone)}.`) : "Nothing to scrape.") : n.yes ? `${n.why} ${n.gone === 99 ? "all morning" : "until " + hourText(n.gone)}.` + (past && parts(Date.now()).hour >= LEAVE ? "" : n.gone === 99 ? " Leaving later won't help." : " Leaving later? Skip it.") : `Low ${deg(n.low)}. ` + (n.reason || "Too warm for ice.");
   };
 
   // What comes next, in one line
