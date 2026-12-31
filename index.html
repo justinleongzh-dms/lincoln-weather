@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" data-theme="navy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lincoln weather</title>
+<meta name="description" content="The weather in Lincoln, Nebraska, and whether a parked car needs its windshield cover tonight. No ads.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1740">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+</head>
+<body class="empty">
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.6" fill="var(--sun)" opacity=".25"/><circle cx="10" cy="10" r="5.6" fill="var(--sun)"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 20 20"><path d="M11.6 2.2A7.8 7.8 0 1 0 17.6 12.4A6.6 6.6 0 0 1 11.6 2.2Z" fill="var(--moon)"/></symbol>
+  <symbol id="i-partly" viewBox="0 0 20 20"><path d="M9.4 6.8C9.9 5.2 11.4 4.2 13 4.2C15.1 4.2 16.8 5.9 16.8 8C16.8 9.1 16.3 10.1 15.6 10.8C15.3 10.7 15.1 10.6 14.9 10.6C14 8.4 11.9 6.9 9.4 6.8Z" fill="var(--sun)"/><path d="M5 17.4C3.3 17.4 2 16.1 2 14.4C2 12.9 3.1 11.6 4.6 11.4C5.3 9.6 7 8.4 9 8.4C11.4 8.4 13.3 10.1 13.7 12.4C14.9 12.7 15.8 13.7 15.8 14.9C15.8 16.3 14.7 17.4 13.3 17.4Z" fill="var(--cloud)"/></symbol>
+  <symbol id="i-partly-night" viewBox="0 0 20 20"><path d="M10.4 6.9C10.5 4.6 11.9 2.7 13.9 2C13.5 4.9 15.6 7.6 18.6 7.7C18.1 9.3 16.9 10.5 15.4 11C15.2 10.9 15.1 10.8 14.9 10.7C14.1 8.7 12.4 7.3 10.4 6.9Z" fill="var(--moon)"/><path d="M5 17.4C3.3 17.4 2 16.1 2 14.4C2 12.9 3.1 11.6 4.6 11.4C5.3 9.6 7 8.4 9 8.4C11.4 8.4 13.3 10.1 13.7 12.4C14.9 12.7 15.8 13.7 15.8 14.9C15.8 16.3 14.7 17.4 13.3 17.4Z" fill="var(--cloud)"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 20 20"><path d="M5.6 15.6C3.7 15.6 2.2 14.1 2.2 12.2C2.2 10.5 3.5 9 5.2 8.8C6 6.4 7.9 4.6 10.2 4.6C12.9 4.6 15.1 6.8 15.5 9.6C16.9 9.9 17.8 11.2 17.8 12.6C17.8 14.3 16.6 15.6 15 15.6Z" fill="var(--cloud)"/></symbol>
+  <symbol id="i-high" viewBox="0 0 20 20"><path d="M5.6 12.4C3.7 12.4 2.2 10.9 2.2 9C2.2 7.3 3.5 5.8 5.2 5.6C6 3.6 7.9 2.2 10.2 2.2C12.9 2.2 15.1 4.2 15.5 6.8C16.9 7.1 17.8 8.2 17.8 9.6C17.8 11.2 16.6 12.4 15 12.4Z" fill="var(--cloud)"/></symbol>
+  <symbol id="i-rain" viewBox="0 0 20 20"><use href="#i-high"/><path d="M6.4 14.6L5.4 17.8M10.4 14.6L9.4 17.8M14.4 14.6L13.4 17.8" stroke="var(--rain)" stroke-width="1.5" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 20 20"><use href="#i-high"/><path d="M6 15.2V15.3M10 15.2V15.3M14 15.2V15.3M8 17.8V17.9M12 17.8V17.9" stroke="var(--rain)" stroke-width="1.9" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-fog" viewBox="0 0 20 20"><use href="#i-high"/><path d="M4 14.9H14M6 17.6H16" stroke="var(--cloud)" stroke-width="1.5" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-storm" viewBox="0 0 20 20"><use href="#i-high"/><path d="M10.8 13.2L7.6 16.6H9.8L9 19.4L12.6 15.6H10.2Z" fill="var(--sun)"/></symbol>
+  <symbol id="i-flake" viewBox="0 0 20 20"><path d="M10 2.6V17.4M3.6 6.3L16.4 13.7M3.6 13.7L16.4 6.3M8 3.8L10 5.6L12 3.8M8 16.2L10 14.4L12 16.2M3.6 8.6L6.2 7.8L5.6 5.2M14.4 14.8L13.8 12.2L16.4 11.4M5.6 14.8L6.2 12.2L3.6 11.4M16.4 8.6L13.8 7.8L14.4 5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><path d="M4.6 10.6L8.4 14.2L15.4 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-down" viewBox="0 0 20 20"><path d="M5.4 8L10 12.6L14.6 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-again" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M14.6 2.8V6H11.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.6" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 3.4A6.6 6.6 0 0 1 10 16.6Z" fill="currentColor"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M10 16.4V3.8M5.4 8.4L10 3.8L14.6 8.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-play" viewBox="0 0 20 20"><path d="M6.6 4.4L15 10L6.6 15.6Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+</svg>
+
+<main id="app">
+  <section class="first" aria-label="Now and the next days">
+    <div class="sky" id="sky">
+      <canvas id="canvas" aria-hidden="true"></canvas>
+      <button class="car" id="car" type="button" aria-pressed="false" aria-label="Put the covers on the car">
+        <svg viewBox="0 0 240 176" aria-hidden="true">
+          <defs>
+            <clipPath id="glassClip"><path d="M73 25Q120 17 167 25L190 71Q120 63 50 71Z"/></clipPath>
+            <radialGradient id="melt" cx="50%" cy="46%" r="62%"><stop offset="0" stop-color="#000"/><stop id="m1" offset=".5" stop-color="#000"/><stop id="m2" offset=".9" stop-color="#fff"/></radialGradient>
+            <mask id="frostMask" maskUnits="userSpaceOnUse" x="40" y="10" width="160" height="70"><rect x="40" y="10" width="160" height="70" fill="url(#melt)"/></mask>
+            <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D6EA"/><stop offset="1" stop-color="#7F96BC"/></linearGradient>
+            <linearGradient id="hood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A9BBD8"/><stop offset="1" stop-color="#D3DEEF"/></linearGradient>
+            <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#31477E"/><stop offset="1" stop-color="#111D46"/></linearGradient>
+            <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F0F4FA"/><stop offset=".5" stop-color="#B9C5D8"/><stop offset="1" stop-color="#DFE6F1"/></linearGradient>
+          </defs>
+          <ellipse cx="120" cy="166" rx="112" ry="7" fill="#030818" opacity=".5"/>
+          <g id="carBody">
+            <rect x="25" y="134" width="32" height="34" rx="7" fill="#0A1025"/><rect x="183" y="134" width="32" height="34" rx="7" fill="#0A1025"/>
+            <path d="M66 17Q120 8 174 17Q179 18 181 23L201 72H39L59 23Q61 18 66 17Z" fill="url(#paint)"/>
+            <path d="M73 25Q120 17 167 25L190 71Q120 63 50 71Z" fill="url(#glass)"/>
+            <g clip-path="url(#glassClip)">
+              <path d="M74 71V52Q74 46 80 46H94Q100 46 100 52V71ZM140 71V52Q140 46 146 46H160Q166 46 166 52V71Z" fill="#0A1335"/>
+              <rect x="80" y="38" width="14" height="9" rx="4" fill="#0A1335"/><rect x="146" y="38" width="14" height="9" rx="4" fill="#0A1335"/>
+              <path d="M142 70A11 11 0 0 1 164 70" stroke="#0A1335" stroke-width="2.6" fill="none"/>
+              <rect x="112" y="24" width="16" height="6" rx="3" fill="#0A1335"/>
+              <path d="M96 14L64 76H82L114 14ZM122 14L90 76H95L127 14Z" fill="#fff" opacity=".09"/>
+            </g>
+            <path d="M39 71Q120 60 201 71L213 93Q120 82 27 93Z" fill="url(#hood)"/>
+            <path d="M84 68L74 87M156 68L166 87" stroke="#7F96BC" stroke-width="1.4" fill="none" opacity=".8"/>
+            <path d="M27 92Q120 81 213 92Q224 99 225 116L223 146Q222 153 215 153H25Q18 153 17 146L15 116Q16 99 27 92Z" fill="url(#paint)"/>
+            <path d="M80 104H160Q164 104 163 108L156 128Q155 131 151 131H89Q85 131 84 128L77 108Q76 104 80 104Z" fill="#14204A"/>
+            <path d="M82 111H158M84 118H156M87 125H153" stroke="#3A4E86" stroke-width="1.6"/>
+            <path d="M27 99Q28 97 31 98L70 103Q73 104 71 107Q70 108 67 108L31 105Q27 104 27 99Z" fill="#F2F7FF"/><path d="M213 99Q212 97 209 98L170 103Q167 104 169 107Q170 108 173 108L209 105Q213 104 213 99Z" fill="#F2F7FF"/>
+            <rect x="27" y="114" width="34" height="17" rx="6" fill="#14204A"/><rect x="179" y="114" width="34" height="17" rx="6" fill="#14204A"/>
+            <circle cx="38" cy="122.500" r="5" fill="#B8C9E8"/><circle cx="51" cy="122.500" r="5" fill="#B8C9E8"/><circle cx="189" cy="122.500" r="5" fill="#B8C9E8"/><circle cx="202" cy="122.500" r="5" fill="#B8C9E8"/>
+            <path d="M16 138H224L223 146Q222 153 215 153H25Q18 153 17 146Z" fill="#1B2850"/>
+            <rect x="100" y="137" width="40" height="11" rx="2" fill="#E8EEF8"/>
+            <path id="mirrorL" d="M46 68L31 60Q19 57 18 67Q18 77 29 77L44 75Z" fill="url(#paint)"/><path id="mirrorR" d="M194 68L209 60Q221 57 222 67Q222 77 211 77L196 75Z" fill="url(#paint)"/>
+          </g>
+          <g id="carNight"><path d="M66 17Q120 8 174 17Q179 18 181 23L201 71L194 66L209 60Q221 57 222 67Q222 77 211 77L205 77L213 92Q224 99 225 116L223 146Q222 153 215 153V168H183V153H57V168H25V153Q18 153 17 146L15 116Q16 99 27 92L35 77H29Q18 77 18 67Q19 57 31 60L46 66L59 23Q61 18 66 17Z" fill="#081232"/></g>
+          <g id="frost" clip-path="url(#glassClip)"><g mask="url(#frostMask)">
+            <rect x="40" y="10" width="160" height="70" fill="#E6F3FF" opacity=".82"/>
+            <g stroke="#fff" stroke-width="1" fill="none" stroke-linecap="round" id="ferns"></g>
+          </g></g>
+          <path id="wipers" d="M58 70L104 57M126 66L172 55" stroke="#0A1025" stroke-width="2" stroke-linecap="round"/>
+          <g id="rime" fill="#EAF5FF"><path d="M66 17Q120 8 174 17L176 21Q120 11 64 21Z"/><path d="M39 71Q120 60 201 71L213 93Q120 82 27 93Z"/></g>
+          <g id="snow" fill="#F7FBFF"><path d="M60 21Q62 9 82 7Q120 1 158 7Q178 9 180 21Q120 11 60 21Z"/><path d="M33 81Q40 63 74 62Q120 57 166 62Q200 63 207 81Q120 69 33 81Z"/><path d="M17 65Q19 53 31 56L45 64Q30 60 17 65ZM223 65Q221 53 209 56L195 64Q210 60 223 65Z"/><path d="M50 71L58 54Q90 60 120 58Q150 60 182 54L190 71Q120 63 50 71Z"/></g>
+          <g id="cover">
+            <path d="M69 20Q120 10 171 20L199 74Q120 66 41 74Z" fill="url(#silver)"/>
+            <path d="M61 36Q120 27 179 36M53 53Q120 45 187 53M96 16L82 69M144 16L158 69M120 14V67" stroke="#8494B2" stroke-width="1.100" fill="none"/>
+            <path d="M47 67L31 58Q17 55 16 67Q16 79 29 79L45 77ZM193 67L209 58Q223 55 224 67Q224 79 211 79L195 77Z" fill="url(#silver)" stroke="#8494B2" stroke-width="1.100"/>
+          </g>
+        </svg>
+      </button>
+      <header class="top">
+        <h1>Lincoln</h1>
+        <p id="updated" role="status"></p>
+        <button id="again" type="button" class="round" aria-label="Get the newest forecast"><svg><use href="#i-again"/></svg></button>
+        <button id="theme" type="button" class="round" aria-label="Switch between navy and light"><svg><use href="#i-theme"/></svg></button>
+      </header>
+      <div class="read">
+        <p class="when" id="when">Now</p>
+        <p class="temp" id="temp">&nbsp;</p>
+        <p class="cond" id="cond">Getting the forecast</p>
+        <p class="feel" id="feel"></p>
+        <p class="look" id="look"></p>
+      </div>
+    </div>
+
+    <div class="answer" id="answer" data-yes="">
+      <span class="mark"><svg><use id="answerIcon" href="#i-check"/></svg></span>
+      <div><h2 id="answerTitle">Checking the windshield</h2><p id="answerText"></p></div>
+    </div>
+
+    <div class="hours">
+      <div class="strip" id="strip" tabindex="0" role="region" aria-label="Hour by hour. Slide sideways, or use the arrow keys, to look ahead."><div id="track"></div></div>
+      <div class="head" id="head" aria-hidden="true"><i id="dot"></i></div>
+      <div class="legend">
+        <span><i class="k ice"></i>Icy glass</span><span><i class="k wet"></i>Rain or snow</span>
+        <span class="hint" id="hint">Slide to look ahead</span>
+        <button type="button" id="back" hidden>Back to now</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="rest">
+    <section id="alerts" class="alerts" aria-label="Weather alerts" hidden></section>
+    <section class="week" aria-labelledby="weekTitle">
+      <div class="weekhead"><h2 id="weekTitle">This week</h2><span>Covers at night</span></div>
+      <ol id="week"></ol>
+      <p class="note" id="weekNote" hidden>Dashed nights are far off and can still change.</p>
+    </section>
+    <section class="details" aria-labelledby="detailTitle">
+      <h2 id="detailTitle">Right now</h2>
+      <div id="sun"></div>
+      <dl id="facts"></dl>
+    </section>
+    <footer>
+      <p>
+        <a href="https://forecast.weather.gov/MapClick.php?lat=40.81&amp;lon=-96.7">Official forecast</a>
+        <a href="https://radar.weather.gov/station/koax/standard">Radar</a>
+      </p>
+      <p>Weather by <a href="https://open-meteo.com/">Open-Meteo</a>, alerts by the National Weather Service. The covers answer is an estimate from the forecast.</p>
+    </footer>
+  </div>
+</main>
+<noscript><p class="noscript">This page needs JavaScript. The <a href="https://forecast.weather.gov/MapClick.php?lat=40.81&amp;lon=-96.7">official forecast</a> works without it.</p></noscript>
+<script src="rule.js"></script>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
