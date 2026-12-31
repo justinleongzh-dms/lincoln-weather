@@ -163,18 +163,29 @@
 
   // GETTING IT, and what shows when that fails
   const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-  let got = 0, homeGot = 0, busy = false, again = false;
-  const get = async url => { const r = await fetch(url, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+  let got = 0, homeGot = 0, busy = false, again = false, later = 0;
+  const fault = why => Object.assign(new Error(why), { why });
+  const get = async (url, limit = 15000) => {
+    let r; try { r = await fetch(url, { signal: AbortSignal.timeout(limit) }); } catch (e) { throw fault(e?.name === "TimeoutError" ? "too slow" : "no answer"); }
+    if (!r.ok) throw fault(String(r.status)); try { return await r.json(); } catch { throw fault("cut off"); }
+  };
+  // The forecast gets three tries, a little apart: on a phone the first one often fails while it changes networks.
+  const forecast = async p => { for (let i = 0; ; i++) try { return await get(weatherOf(p), i < 2 ? 8000 : 15000); } catch (e) { if (i === 2) throw e; if (!W) setText("feel", "Trying again"); await new Promise(r => setTimeout(r, i ? 3500 : 1200)); } };
+  const sorry = e => {
+    const why = e.why ?? "page: " + e.message, off = navigator.onLine === false;
+    setText("cond", off ? "No internet" : "No forecast yet"); setText("feel", off ? "Your phone or computer is offline." : why === "429" ? "The weather service is too busy." : e.why ? "The weather service didn't answer." : "Something on this page broke.");
+    setText("answerTitle", "Can't check the windshield"); setText("answerText", off ? "It loads by itself once you're online." : `It keeps trying by itself. Reason: ${why}.`);
+  };
   const keep = (data, when) => { H = atHome(() => work(data)); homeGot = when; };
   const use = (w, when) => { got = when; W = w; document.body.classList.remove("empty"); track(); week(); details(); if (live) toNow(); else { goto(at); show(); } stamp(); };
   const stamp = (failed = false) => { const old = Date.now() - got > 90 * 60000; setText("updated", !got ? "" : (failed || old ? "Saved " : "Updated ") + (Date.now() - got > 20 * HOUR ? dayName(got) + " " : "") + clock(got)); };
   const extras = p => { get(airOf(p)).then(r => { if (p === spot) { air = r.hourly; if (W) details(); } }).catch(() => {}); get(alertsOf(p)).then(r => { if (p === spot) alerts(r.features ?? []); }).catch(() => {}); };
   const load = async () => {
-    if (busy) { again = true; return; } busy = true; $("again").classList.add("busy"); const p = spot, far = away();   // p: if the place changes meanwhile, its answers are dropped
+    if (busy) { again = true; return; } busy = true; clearTimeout(later); $("again").classList.add("busy"); const p = spot, far = away();   // p: if the place changes meanwhile, its answers are dropped
     extras(p);
-    const home = get(weatherOf(PLACE)).then(data => { keep(data, Date.now()); store.set("forecast", { data, at: homeGot }); if (away() && W) show(); });
-    try { if (far) { home.catch(() => {}); const data = await get(weatherOf(p)); if (p === spot) use(work(data, false), Date.now()); } else { await home; if (p === spot) use(H, homeGot); } }
-    catch { if (p !== spot) {} else if (W) stamp(true); else { setText("cond", "No forecast yet"); setText("feel", "Check your internet, then try again."); setText("answerTitle", "Can't check the windshield"); setText("answerText", "Tap the round arrow at the top to try again."); } }
+    const home = forecast(PLACE).then(data => { keep(data, Date.now()); store.set("forecast", { data, at: homeGot }); if (away() && W) show(); });
+    try { if (far) { home.catch(() => {}); const data = await forecast(p); if (p === spot) use(work(data, false), Date.now()); } else { await home; if (p === spot) use(H, homeGot); } }
+    catch (e) { if (p === spot) { if (W) stamp(true); else sorry(e); later = setTimeout(() => { if (!document.hidden) load(); }, W ? 60000 : 15000); } }   // hidden: it loads when the page is opened again
     busy = false; $("again").classList.remove("busy"); if (again) { again = false; load(); }
   };
 
@@ -194,7 +205,7 @@
       const { coords } = await where(), lat = +coords.latitude.toFixed(2), lon = +coords.longitude.toFixed(2); if (turn !== asking) return; store.set("follow", 1);
       if (kmHome(lat, lon) < 20) { if (away()) goHome(); if (!quiet) say("You're in Lincoln"); return; }
       if (away() && spot.lat === lat && spot.lon === lon) return;
-      const [data, info] = await Promise.all([get(weatherOf({ lat, lon })), get(`https://api.weather.gov/points/${lat},${lon}`).catch(() => null)]); if (turn !== asking) return;
+      const [data, info] = await Promise.all([forecast({ lat, lon }), get(`https://api.weather.gov/points/${lat},${lon}`).catch(() => null)]); if (turn !== asking) return;
       const near = info?.properties?.relativeLocation?.properties; clearTimeout(note); go({ name: near?.city ?? "Where I am", lat, lon, zone: data.timezone, us: !!near }); use(work(data, false), Date.now()); extras(spot);
     } catch (e) { if (turn === asking && !quiet) say(e.code === 1 ? "Location is blocked" : "Can't find you now"); }
     finally { if (turn === asking) $("here").classList.remove("busy"); }
@@ -203,7 +214,7 @@
   const follow = async () => { try { if (store.get("follow") && (await navigator.permissions.query({ name: "geolocation" })).state === "granted") find(true); } catch {} };
   const cover = on => { Scene.cover(on); $("car").setAttribute("aria-pressed", on); $("car").setAttribute("aria-label", on ? "Take the covers off the car" : "Put the covers on the car"); };
   $("car").addEventListener("click", () => cover($("car").getAttribute("aria-pressed") !== "true"));
-  $("again").addEventListener("click", load);
+  $("again").addEventListener("click", load); addEventListener("online", () => { if (Date.now() - got > 10 * 60000) load(); });
   const paint = () => document.querySelector("meta[name=theme-color]").setAttribute("content", document.documentElement.dataset.theme === "light" ? "#EDF3FD" : "#0B1740");
   $("theme").addEventListener("click", () => { const t = document.documentElement.dataset.theme === "light" ? "navy" : "light"; document.documentElement.dataset.theme = t; try { localStorage.setItem("theme", t); } catch {} paint(); }); paint();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (Date.now() - got > 10 * 60000) { load(); follow(); } else if (W && live) { toNow(); details(); } } });
