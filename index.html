@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 <script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 </head>
 <body class="empty">
@@ -33,6 +33,8 @@
   <symbol id="i-check" viewBox="0 0 20 20"><path d="M4.6 10.6L8.4 14.2L15.4 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
   <symbol id="i-down" viewBox="0 0 20 20"><path d="M5.4 8L10 12.6L14.6 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
   <symbol id="i-again" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M14.6 2.8V6H11.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 20 20"><path d="M10 17.6C10 17.6 15.4 12.6 15.4 8.2A5.4 5.4 0 0 0 4.6 8.2C4.6 12.6 10 17.6 10 17.6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/><circle cx="10" cy="8.2" r="1.9" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 20 20"><path d="M3.4 9.6L10 3.8L16.6 9.6M5.2 8.2V16.2H14.8V8.2M8.4 16V11.8H11.6V16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
   <symbol id="i-theme" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.6" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 3.4A6.6 6.6 0 0 1 10 16.6Z" fill="currentColor"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M10 16.4V3.8M5.4 8.4L10 3.8L14.6 8.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
   <symbol id="i-play" viewBox="0 0 20 20"><path d="M6.6 4.4L15 10L6.6 15.6Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
@@ -44,8 +46,9 @@
       <canvas id="canvas" aria-hidden="true"></canvas>
       <button class="car" id="car" type="button" aria-pressed="false" aria-label="Put the covers on the car"></button>
       <header class="top">
-        <h1>Lincoln</h1>
-        <p id="updated" role="status"></p>
+        <div class="place"><h1 id="place">Lincoln</h1>
+        <p id="updated" role="status"></p></div>
+        <button id="here" type="button" class="round" aria-label="Weather where I am"><svg><use id="hereIcon" href="#i-pin"/></svg></button>
         <button id="again" type="button" class="round" aria-label="Get the newest forecast"><svg><use href="#i-again"/></svg></button>
         <button id="theme" type="button" class="round" aria-label="Switch between navy and light"><svg><use href="#i-theme"/></svg></button>
       </header>
@@ -67,7 +70,7 @@
       <div class="strip" id="strip" tabindex="0" role="region" aria-label="Hour by hour. Slide sideways, or use the arrow keys, to look ahead."><div id="track"></div></div>
       <div class="head" id="head" aria-hidden="true"><i id="dot"></i></div>
       <div class="legend">
-        <span><i class="k ice"></i>Icy glass</span><span><i class="k wet"></i>Rain or snow</span>
+        <span class="cars"><i class="k ice"></i>Icy glass</span><span><i class="k wet"></i>Rain or snow</span>
         <span class="hint" id="hint">Slide to look ahead</span>
         <button type="button" id="back" hidden>Back to now</button>
       </div>
@@ -77,7 +80,7 @@
   <div class="rest">
     <section id="alerts" class="alerts" aria-label="Weather alerts" hidden></section>
     <section class="week" aria-labelledby="weekTitle">
-      <div class="weekhead"><h2 id="weekTitle">This week</h2><span>Covers at night</span></div>
+      <div class="weekhead"><h2 id="weekTitle">This week</h2><span class="cars">Covers at night</span></div>
       <ol id="week"></ol>
       <p class="note" id="weekNote" hidden>Dashed nights are far off and can still change.</p>
     </section>
@@ -88,17 +91,18 @@
     </section>
     <footer>
       <p>
-        <a href="https://forecast.weather.gov/MapClick.php?lat=40.81&amp;lon=-96.7">Official forecast</a>
-        <a href="https://radar.weather.gov/station/koax/standard">Radar</a>
+        <a id="official" href="https://forecast.weather.gov/MapClick.php?lat=40.81&amp;lon=-96.7">Official forecast</a>
+        <a id="radar" href="https://radar.weather.gov/station/koax/standard">Radar</a>
       </p>
       <p>Weather by <a href="https://open-meteo.com/">Open-Meteo</a>, alerts by the National Weather Service. The covers answer is an estimate from the forecast.</p>
+      <p>If you tap the pin, your rough location (to about 1 km) goes to those two services to get your weather. This page doesn't save it.</p>
       <p>The picture is made from real photos with Gemini. Capitol photo: <a href="https://commons.wikimedia.org/wiki/File:Nebraska_State_Capitol,_July_2026.jpg">Hurstbergn</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, changed.</p>
     </footer>
   </div>
 </main>
 <noscript><p class="noscript">This page needs JavaScript. The <a href="https://forecast.weather.gov/MapClick.php?lat=40.81&amp;lon=-96.7">official forecast</a> works without it.</p></noscript>
-<script src="rule.js?v=3"></script>
-<script src="scene.js?v=3"></script>
-<script src="app.js?v=4"></script>
+<script src="rule.js?v=5"></script>
+<script src="scene.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

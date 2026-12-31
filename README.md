@@ -2,6 +2,8 @@
 
 A weather page for Lincoln, Nebraska, with no ads: https://justinleongzh-dms.github.io/lincoln-weather/
 
+The pin at the top shows the weather where you are instead, and the house goes back to Lincoln. The page then opens with the place you are in. Your place is rounded to about 1 km, sent only to the two weather services, and never saved. The covers answer is always for the car in Lincoln.
+
 It shows the weather now, hour by hour and for the week, and it answers one extra question: does a car parked outside need its windshield cover tonight?
 
 ## Files

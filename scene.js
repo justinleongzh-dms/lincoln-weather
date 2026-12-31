@@ -13,15 +13,16 @@ const Scene = (() => {
   };
   const NAMES = Object.keys(PHOTOS), W0 = 1152, H0 = 864, CAR = { x: 244, y: 429, w: 708, h: 391 }, GLASS = [290, 428, 480, 180];
 
+  let spot = PLACE;   // the place whose weather is on show, for its sun and moon
   // Height of the sun in degrees, by the usual short formula.
   const sunHeight = ms => {
     const d = ms / 86400000 - 10957.5, q = (280.459 + 0.98564736 * d) * RAD, a = (357.529 + 0.98560028 * d) * RAD, l = q + (1.915 * Math.sin(a) + 0.02 * Math.sin(2 * a)) * RAD, e = 23.439 * RAD;
-    const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), dec = Math.asin(Math.sin(e) * Math.sin(l)), st = (280.46062 + 360.98564737 * d + PLACE.lon) * RAD;
-    return Math.asin(Math.sin(PLACE.lat * RAD) * Math.sin(dec) + Math.cos(PLACE.lat * RAD) * Math.cos(dec) * Math.cos(st - ra)) / RAD;
+    const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), dec = Math.asin(Math.sin(e) * Math.sin(l)), st = (280.46062 + 360.98564737 * d + spot.lon) * RAD;
+    return Math.asin(Math.sin(spot.lat * RAD) * Math.sin(dec) + Math.cos(spot.lat * RAD) * Math.cos(dec) * Math.cos(st - ra)) / RAD;
   };
   const moonAge = ms => (((ms / 86400000 - 10962.76) % 29.530589) + 29.530589) % 29.530589 / 29.530589;   // 0 new, 0.5 full
 
-  const moonHour = ms => ((ms / 3600000 + PLACE.lon / 15 - 12 - moonAge(ms) * 24) % 24 + 36) % 24 - 12;   // hours before or after the moon is highest, about 6 on each side it is up
+  const moonHour = ms => ((ms / 3600000 + spot.lon / 15 - 12 - moonAge(ms) * 24) % 24 + 36) % 24 - 12;   // hours before or after the moon is highest, about 6 on each side it is up
 
   // WHICH PHOTOS, and how much of each: for the sky, for the bare ground, and for the ground under snow
   const blend = s => {
@@ -127,7 +128,7 @@ const Scene = (() => {
     if (coverAt !== coverTo) { const p = calm.matches ? 1 : clamp((time - coverStart) / 420), e = 1 - (1 - p) ** 3; coverAt = p >= 1 ? coverTo : coverFrom + (coverTo - coverFrom) * e; dirty = true; }
     if (dirty) { if (!paint()) return; dirty = false; }
     const t = calm.matches ? 40 : time / 1000 % 3600, beat = t % 9, flash = S.storm && !calm.matches ? 0.55 * Math.exp(-Math.max(0, beat - 7) * 7) * (beat > 7 ? 1 : 0) : 0, moon = moonHour(S.ms), up = B.h < -2, fog = S.fog ? 0.88 : 0, clear = 1 - smooth(20, 80, S.cloud), p = clamp((moon + 6) / 12);
-    run("last", null, canvas.width, canvas.height, q => { q.pic("pic", base.t); q.pic("mask", tex.mask); q.pic("glow", glowA.t); q.pic("grit", tex.grit); q.f("view", canvas.width, canvas.height); q.f("place", view.x, view.y, W0 * view.s, H0 * view.s); q.f("dpr", view.k); q.f("time", t); q.f("rain", S.rain > 0 ? clamp(0.25 + S.rain / 4) : 0); q.f("snow", S.snow > 0 ? clamp(0.2 + S.snow / 1.5) : 0); q.f("fog", fog); q.f("wind", clamp(S.wind / 60)); q.f("night", clamp(B.night + 0.4 * B.dusk)); q.f("day", B.day); q.f("cloud", B.c); q.f("stars", B.night * clear * (1 - fog)); q.f("moonAge", moonAge(S.ms)); q.f("moonUp", up ? B.night * (1 - smooth(5.2, 6.1, Math.abs(moon))) * (1 - smooth(55, 95, S.cloud)) * (1 - fog) : 0); q.f("moonAt", (880 + 56 * p) / W0, (300 - 120 * Math.sin(Math.PI * p)) / H0); q.f("mist", ...fogColor(B).map(v => v / 255)); q.f("flash", flash); q.f("shade", tone.shade); q.f("shadeEnd", wordsEnd); q.f("paper", tone.white ? 0 : 1); });
+    run("last", null, canvas.width, canvas.height, q => { q.pic("pic", base.t); q.pic("mask", tex.mask); q.pic("glow", glowA.t); q.pic("grit", tex.grit); q.f("view", canvas.width, canvas.height); q.f("place", view.x, view.y, W0 * view.s, H0 * view.s); q.f("dpr", view.k); q.f("time", t); q.f("rain", S.rain > 0 ? clamp(0.25 + S.rain / 4) : 0); q.f("snow", S.snow > 0 ? clamp(0.2 + S.snow / 1.5) : 0); q.f("fog", fog); q.f("wind", clamp(S.wind / 60)); q.f("night", clamp(B.night + 0.4 * B.dusk)); q.f("day", B.day); q.f("cloud", B.c); q.f("stars", B.night * clear * (1 - fog)); q.f("moonAge", spot.lat < 0 ? 1 - moonAge(S.ms) : moonAge(S.ms)); q.f("moonUp", up ? B.night * (1 - smooth(5.2, 6.1, Math.abs(moon))) * (1 - smooth(55, 95, S.cloud)) * (1 - fog) : 0); q.f("moonAt", (880 + 56 * p) / W0, (300 - 120 * Math.sin(Math.PI * p)) / H0); q.f("mist", ...fogColor(B).map(v => v / 255)); q.f("flash", flash); q.f("shade", tone.shade); q.f("shadeEnd", wordsEnd); q.f("paper", tone.white ? 0 : 1); });
     if (!first) { first = true; box.classList.add("ready"); const later = () => { if (!navigator.connection?.saveData) NAMES.forEach(load); }; "requestIdleCallback" in window ? requestIdleCallback(() => setTimeout(later, 1200)) : setTimeout(later, 2500); }
   };
 
@@ -159,5 +160,5 @@ const Scene = (() => {
     if (!ok) { dye(NAMES.map(n => B.sky[n])); if (view.w) plain(); return; } want(B); dirty = true; if (frame) { cancelAnimationFrame(frame); frame = 0; } wake();
   };
   set({ ms: Date.now(), cloud: 40, rain: 0, snow: 0, fog: false, wind: 10, ground: 0, dark: 0.5, frost: 0, lying: 0 });   // before the forecast is here: the light of this hour
-  return { set, cover(on) { coverFrom = coverAt; coverTo = on ? 1 : 0; coverStart = performance.now(); wake(); }, sunHeight, moonAge };
+  return { set, at(place) { spot = place; }, cover(on) { coverFrom = coverAt; coverTo = on ? 1 : 0; coverStart = performance.now(); wake(); }, sunHeight, moonAge };
 })();

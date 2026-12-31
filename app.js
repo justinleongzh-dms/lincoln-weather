@@ -2,12 +2,16 @@
 (() => {
   const $ = id => document.getElementById(id), HOUR = 3600000, DAY = 86400000, PX = 16, TOP = 42, LOW = 98, BASE = 150, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const WEATHER = `https://api.open-meteo.com/v1/forecast?latitude=${PLACE.lat}&longitude=${PLACE.lon}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,snowfall,snow_depth,precipitation_probability,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,shortwave_radiation,weather_code,is_day,uv_index,visibility,pressure_msl&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_gusts_10m_max&past_days=1&forecast_days=8&timezone=America%2FChicago&timeformat=unixtime`;
-  const AIR = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${PLACE.lat}&longitude=${PLACE.lon}&hourly=us_aqi&timezone=America%2FChicago&timeformat=unixtime&forecast_days=2`;
-  const ALERTS = `https://api.weather.gov/alerts/active?point=${PLACE.lat},${PLACE.lon}`;
+  const weatherOf = p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,snowfall,snow_depth,precipitation_probability,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,shortwave_radiation,weather_code,is_day,uv_index,visibility,pressure_msl&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_gusts_10m_max&past_days=1&forecast_days=8&timezone=${p.zone ? encodeURIComponent(p.zone) : "auto"}&timeformat=unixtime`;
+  const airOf = p => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&hourly=us_aqi&timezone=${encodeURIComponent(p.zone)}&timeformat=unixtime&forecast_days=2`;
+  const alertsOf = p => `https://api.weather.gov/alerts/active?point=${p.lat},${p.lon}`;
 
-  // WORDS AND TIMES, always on Lincoln's clock
-  const fmt = {}, f = (key, o) => fmt[key] ??= new Intl.DateTimeFormat("en-US", { timeZone: PLACE.zone, ...o });
+  // WHERE: spot is the place on show. PLACE is home, in Lincoln, where the car is. The covers answer is always for home.
+  let spot = PLACE, zone = PLACE.zone; const away = () => spot !== PLACE;
+  const atHome = fn => { const z = zone; zone = PLACE.zone; try { return fn(); } finally { zone = z; } };
+
+  // WORDS AND TIMES, on the clock of the place on show
+  const fmt = {}, f = (key, o) => fmt[zone + key] ??= new Intl.DateTimeFormat("en-US", { timeZone: zone, ...o });
   const parts = ms => { const p = {}; for (const { type, value } of f("p", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(ms)) p[type] = +value; return { day: Date.UTC(p.year, p.month - 1, p.day) / DAY, hour: p.hour, min: p.minute }; };
   const hourText = h => (h %= 24) === 12 ? "noon" : h === 0 ? "midnight" : (h % 12 || 12) + (h < 12 ? " am" : " pm");
   const clock = ms => f("c", { hour: "numeric", minute: "2-digit" }).format(ms).toLowerCase(), dayName = (ms, style = "short") => f("d" + style, { weekday: style }).format(ms);
@@ -17,13 +21,13 @@
   const icon = (name, cls = "") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const kindOf = c => c >= 95 || (c >= 51 && c < 70) || (c >= 80 && c < 83) ? "Rain" : (c >= 70 && c < 80) || c === 85 || c === 86 ? "Snow" : "";
 
-  let W = null, at = 0, live = true, play = 0, pinned = null;   // W: the forecast worked out, at: the hour on show (an index, with parts of hours)
+  let W = null, H = null, at = 0, live = true, play = 0, pinned = null;   // W: the forecast worked out, H: the one for home, at: the hour on show (an index, with parts of hours)
 
   // THE FORECAST, worked out once
-  const work = data => {
+  const work = (data, car = true) => {
     const h = data.hourly, d = data.daily, t0 = h.time[0] * 1000, n = h.time.length, nights = new Map(), frost = new Float32Array(n), lying = new Float32Array(n), icy = new Uint8Array(n);
     h.time.forEach((t, i) => {
-      const c = parts(t * 1000); if (c.hour !== HOME) return;
+      const c = parts(t * 1000); if (!car || c.hour !== HOME) return;
       glassNight(h, i, 21).forEach((g, k) => { frost[i + k] = clamp((g.frost + g.ice) / 45); lying[i + k] = clamp(g.snow / 4000); icy[i + k] = g.on ? 1 : 0; });
       const night = nightOf(h, c.day, i); if (night) nights.set(c.day, { ...night, from: i, first: night.on.indexOf(1), reason: whyNot(h, c.day, i, night) });
     });
@@ -35,8 +39,8 @@
 
   // THE ANSWER for a moment: this morning until its ice is gone (9 am at least), then the night to come. The same as in the widget.
   const answerAt = ms => {
-    const c = parts(ms), before = W.nights.get(c.day - 1), today = parts(Date.now()).day, morning = c.hour < 12 && before && c.hour < Math.max(9, Math.min(12, before.gone));
-    return { night: morning ? before : W.nights.get(c.day), morning: morning && c.hour >= LEAVE && c.day === today, today };
+    const c = parts(ms), before = H.nights.get(c.day - 1), today = parts(Date.now()).day, morning = c.hour < 12 && before && c.hour < Math.max(9, Math.min(12, before.gone));
+    return { night: morning ? before : H.nights.get(c.day), morning: morning && c.hour >= LEAVE && c.day === today, today };
   };
   const nightName = (n, today) => parts(Date.now()).hour < LEAVE && (n.day === today - 1 || n.day === today) ? (n.day === today ? dayName(n.day * DAY + 18 * HOUR, "long") + " night" : "tonight")   // after midnight, tonight is still the night going on
     : n.day === today ? "tonight" : n.day === today - 1 ? "last night" : n.day === today + 1 ? "tomorrow night" : dayName(n.day * DAY + 18 * HOUR, "long") + " night";
@@ -47,6 +51,14 @@
     box.dataset.yes = n.yes ? 1 : 0; $("answerIcon").setAttribute("href", n.yes ? "#i-flake" : "#i-check");
     $("answerTitle").textContent = morning ? (n.yes ? "Icy glass" : "Clear glass") + " this morning" : (n.yes ? "Covers on " : "No covers ") + nightName(n, today);
     $("answerText").textContent = morning ? (n.yes ? (n.gone === 99 ? "It stays icy all morning." : `Clear by ${hourText(n.gone)}.`) : "Nothing to scrape.") : n.yes ? `${n.why} ${n.gone === 99 ? "all morning" : "until " + hourText(n.gone)}.` + (past && parts(Date.now()).hour >= LEAVE ? "" : n.gone === 99 ? " Leaving later won't help." : " Leaving later? Skip it.") : `Low ${deg(n.low)}. ` + (n.reason || "Too warm for ice.");
+  };
+
+  // Away from home the card says what the car in Lincoln needs now, whatever hour is on show.
+  const showHome = () => {
+    const { night: n, morning } = answerAt(Date.now()), box = $("answer"); if (!n) { box.dataset.yes = ""; $("answerTitle").textContent = "No answer for Lincoln"; $("answerText").textContent = "It is too far ahead."; return; }
+    box.dataset.yes = n.yes ? 1 : 0; $("answerIcon").setAttribute("href", n.yes ? "#i-flake" : "#i-check");
+    $("answerTitle").textContent = (morning ? (n.yes ? "Icy glass" : "Clear glass") : n.yes ? "Covers on" : "No covers") + " in Lincoln";
+    $("answerText").textContent = (morning ? "This morning. " : "Tonight. ") + (n.yes ? `${n.why} ${n.gone === 99 ? "all morning" : "until " + hourText(n.gone)}.` : morning ? "Nothing to scrape." : `Low ${deg(n.low)}.`);
   };
 
   // What comes next, in one line
@@ -65,8 +77,8 @@
     const ms = live ? Date.now() : msOf(at), i = live ? indexOf(ms) : at, c = parts(ms), today = parts(Date.now()).day, code = raw("weather_code", i), light = Scene.sunHeight(ms) > -0.8, d = W.days.find(x => x.day === c.day) ?? W.days[W.days.length - 1];
     setText("when", live ? "Now" : (c.day === today ? "Today" : c.day === today + 1 ? "Tomorrow" : c.day === today - 1 ? "Yesterday" : dayName(ms, "long")) + ", " + hourText(c.hour));
     const temp = deg(val("temperature_2m", i)); if ($("temp").dataset.v !== temp) { $("temp").dataset.v = temp; $("temp").innerHTML = temp.replace("°", "<sup>°C</sup>"); }
-    setText("cond", skyOf(code, light)[1]); setText("feel", `Feels ${deg(val("apparent_temperature", i))}, wind ${mph(val("wind_speed_10m", i))} mph`); setText("look", live ? outlook(i) : glassText(i));
-    showAnswer(ms);
+    setText("cond", skyOf(code, light)[1]); setText("feel", `Feels ${deg(val("apparent_temperature", i))}, wind ${mph(val("wind_speed_10m", i))} mph`); setText("look", live || away() ? outlook(i) : glassText(i));
+    if (H) atHome(() => away() ? showHome() : showAnswer(ms)); else { $("answer").dataset.yes = ""; setText("answerTitle", "Can't check the car"); setText("answerText", "No forecast for Lincoln yet."); }
     const kind = kindOf(code), mm = raw("precipitation", i), next = W.days.find(x => x.rise > ms), prev = [...W.days].reverse().find(x => x.set <= ms);
     Scene.set({ ms, cloud: kind ? Math.max(96, val("cloud_cover", i)) : val("cloud_cover", i), rain: kind === "Rain" ? Math.max(0.3, mm) : 0, wet: kind === "Rain" ? 1 : wetAt(i), storm: code >= 95, snow: kind === "Snow" ? Math.max(0.15, raw("snowfall", i)) : 0, fog: code === 45 || code === 48, wind: val("wind_speed_10m", i), ground: val("snow_depth", i), dark: next && prev ? (ms - prev.set) / (next.rise - prev.set) : 0.5, frost: val("frost", i), lying: val("lying", i) });
     $("dot").style.top = yOf(val("temperature_2m", i)) - 26 + "px";
@@ -118,11 +130,11 @@
       const amount = d.cm >= 0.5 ? Math.round(d.cm) + " cm" : d.pop >= 20 ? d.pop + "%" : "", name = k ? dayName(d.ms) : "Today", first = k ? start + 6 : Math.floor(indexOf(Date.now())) + 1;
       const steps = Array.from({ length: 8 }, (_, s) => first + s * 3).filter(i => i < W.n).map(i => { const hr = parts(msOf(i)).hour, pop = W.h.precipitation_probability[i]; return `<div><span>${hr === 12 ? "noon" : (hr % 12 || 12) + (hr < 12 ? "am" : "pm")}</span>${icon(skyOf(W.h.weather_code[i], W.h.is_day[i])[0])}<b>${deg(W.h.temperature_2m[i])}</b><em>${pop >= 20 ? pop + "%" : ""}</em></div>`; }).join("");
       const rainText = d.cm >= 0.5 ? ` About ${Math.round(d.cm)} cm of snow.` : d.mm >= 0.3 ? ` About ${d.mm < 1 ? d.mm.toFixed(1) : Math.round(d.mm)} mm of rain.` : "", maybe = late ? "Probably " : "";
-      const nightText = !n ? "Too far ahead to say." : n.yes ? `<strong>${maybe ? "Probably covers on." : "Covers on."}</strong> ${iceText(n)}` : `<strong>${maybe ? "Probably no covers." : "No covers."}</strong> Low ${deg(n.low)}. ${n.reason}`;
+      const nightText = away() ? `Low ${deg(d.lo)}.` : !n ? "Too far ahead to say." : n.yes ? `<strong>${maybe ? "Probably covers on." : "Covers on."}</strong> ${iceText(n)}` : `<strong>${maybe ? "Probably no covers." : "No covers."}</strong> Low ${deg(n.low)}. ${n.reason}`;
       return `<li><button type="button" class="row" data-day="${d.day}" aria-expanded="${open.has(String(d.day))}" aria-controls="m${k}"><span class="d">${name}</span>${icon(ic, "ic")}<span class="p">${amount}</span><span class="range" style="--l:${((d.lo - min) / span * 100).toFixed(1)}%;--r:${((max - d.hi) / span * 100).toFixed(1)}%"><span>${deg(d.lo)}</span><i></i><b>${deg(d.hi)}</b></span>${n ? `<span class="badge${n.yes ? " yes" : ""}${late ? " far" : ""}" role="img" aria-label="${late ? "Probably " : ""}${n.yes ? "covers on" : "no covers"}">${icon(n.yes ? "flake" : "check")}</span>` : "<span></span>"}${icon("down")}</button>
         <div class="more" id="m${k}"><div><div class="steps">${steps}</div><p><strong>${word}.</strong> High ${deg(d.hi)}, gusts up to ${mph(d.gust)} mph, UV ${Math.round(d.uv)}.${rainText}</p><p>${nightText}</p>${n ? `<button type="button" class="watch" data-from="${n.from}">${icon("play")}Watch this night</button>` : ""}</div></div></li>`;
     }).join("");
-    $("weekNote").hidden = !far;
+    $("weekNote").hidden = !far || away();
   };
   $("week").addEventListener("click", e => {
     const row = e.target.closest(".row"), watch = e.target.closest(".watch");
@@ -151,26 +163,53 @@
 
   // GETTING IT, and what shows when that fails
   const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-  let got = 0, busy = false;
+  let got = 0, homeGot = 0, busy = false, again = false;
   const get = async url => { const r = await fetch(url, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
-  const use = (data, when) => { got = when; W = work(data); document.body.classList.remove("empty"); track(); week(); details(); if (live) toNow(); else { goto(at); show(); } stamp(); };
+  const keep = (data, when) => { H = atHome(() => work(data)); homeGot = when; };
+  const use = (w, when) => { got = when; W = w; document.body.classList.remove("empty"); track(); week(); details(); if (live) toNow(); else { goto(at); show(); } stamp(); };
   const stamp = (failed = false) => { const old = Date.now() - got > 90 * 60000; setText("updated", !got ? "" : (failed || old ? "Saved " : "Updated ") + (Date.now() - got > 20 * HOUR ? dayName(got) + " " : "") + clock(got)); };
+  const extras = p => { get(airOf(p)).then(r => { if (p === spot) { air = r.hourly; if (W) details(); } }).catch(() => {}); get(alertsOf(p)).then(r => { if (p === spot) alerts(r.features ?? []); }).catch(() => {}); };
   const load = async () => {
-    if (busy) return; busy = true; $("again").classList.add("busy");
-    get(AIR).then(r => { air = r.hourly; if (W) details(); }).catch(() => {}); get(ALERTS).then(r => alerts(r.features ?? [])).catch(() => {});
-    try { const data = await get(WEATHER); use(data, Date.now()); store.set("forecast", { data, at: got }); }
-    catch { if (W) stamp(true); else { setText("cond", "No forecast yet"); setText("feel", "Check your internet, then try again."); setText("answerTitle", "Can't check the windshield"); setText("answerText", "Tap the round arrow at the top to try again."); } }
-    busy = false; $("again").classList.remove("busy");
+    if (busy) { again = true; return; } busy = true; $("again").classList.add("busy"); const p = spot, far = away();   // p: if the place changes meanwhile, its answers are dropped
+    extras(p);
+    const home = get(weatherOf(PLACE)).then(data => { keep(data, Date.now()); store.set("forecast", { data, at: homeGot }); if (away() && W) show(); });
+    try { if (far) { home.catch(() => {}); const data = await get(weatherOf(p)); if (p === spot) use(work(data, false), Date.now()); } else { await home; if (p === spot) use(H, homeGot); } }
+    catch { if (p !== spot) {} else if (W) stamp(true); else { setText("cond", "No forecast yet"); setText("feel", "Check your internet, then try again."); setText("answerTitle", "Can't check the windshield"); setText("answerText", "Tap the round arrow at the top to try again."); } }
+    busy = false; $("again").classList.remove("busy"); if (again) { again = false; load(); }
   };
+
+  // WHERE I AM: one tap on the pin, and from then on the page opens with the weather of the place you are in. Only that choice is saved, never the place.
+  let asking = 0, note = 0; const homeLinks = [$("official").href, $("radar").href], say = text => { setText("updated", text); clearTimeout(note); note = setTimeout(stamp, 5000); };
+  const go = p => {
+    stop(); pinned = null; live = true; air = null; alerts([]); spot = p; zone = p.zone; Scene.at(p); const far = away(); document.body.classList.toggle("away", far);
+    setText("place", p.name); $("hereIcon").setAttribute("href", far ? "#i-home" : "#i-pin"); $("here").setAttribute("aria-label", far ? "Back to Lincoln" : "Weather where I am");
+    $("official").href = far ? `https://forecast.weather.gov/MapClick.php?lat=${p.lat}&lon=${p.lon}` : homeLinks[0]; $("radar").href = far ? "https://radar.weather.gov/" : homeLinks[1]; $("official").hidden = $("radar").hidden = far && !p.us;
+  };
+  const goHome = () => { go(PLACE); if (H) use(H, homeGot); else { W = null; got = 0; document.body.classList.add("empty"); stamp(); } load(); };
+  const where = () => new Promise((yes, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(yes, no, { timeout: 12000, maximumAge: 10 * 60000 }) : no({ code: 2 }));
+  const kmHome = (lat, lon) => 111.2 * Math.hypot(lat - PLACE.lat, (lon - PLACE.lon) * Math.cos(PLACE.lat * Math.PI / 180));
+  const find = async quiet => {
+    const turn = ++asking; $("here").classList.add("busy"); if (!quiet) { clearTimeout(note); setText("updated", "Finding you"); }
+    try {
+      const { coords } = await where(), lat = +coords.latitude.toFixed(2), lon = +coords.longitude.toFixed(2); if (turn !== asking) return; store.set("follow", 1);
+      if (kmHome(lat, lon) < 20) { if (away()) goHome(); if (!quiet) say("You're in Lincoln"); return; }
+      if (away() && spot.lat === lat && spot.lon === lon) return;
+      const [data, info] = await Promise.all([get(weatherOf({ lat, lon })), get(`https://api.weather.gov/points/${lat},${lon}`).catch(() => null)]); if (turn !== asking) return;
+      const near = info?.properties?.relativeLocation?.properties; clearTimeout(note); go({ name: near?.city ?? "Where I am", lat, lon, zone: data.timezone, us: !!near }); use(work(data, false), Date.now()); extras(spot);
+    } catch (e) { if (turn === asking && !quiet) say(e.code === 1 ? "Location is blocked" : "Can't find you now"); }
+    finally { if (turn === asking) $("here").classList.remove("busy"); }
+  };
+  $("here").addEventListener("click", () => { if (!away()) return find(false); asking++; $("here").classList.remove("busy"); store.set("follow", 0); goHome(); });
+  const follow = async () => { try { if (store.get("follow") && (await navigator.permissions.query({ name: "geolocation" })).state === "granted") find(true); } catch {} };
   const cover = on => { Scene.cover(on); $("car").setAttribute("aria-pressed", on); $("car").setAttribute("aria-label", on ? "Take the covers off the car" : "Put the covers on the car"); };
   $("car").addEventListener("click", () => cover($("car").getAttribute("aria-pressed") !== "true"));
   $("again").addEventListener("click", load);
   const paint = () => document.querySelector("meta[name=theme-color]").setAttribute("content", document.documentElement.dataset.theme === "light" ? "#EDF3FD" : "#0B1740");
   $("theme").addEventListener("click", () => { const t = document.documentElement.dataset.theme === "light" ? "navy" : "light"; document.documentElement.dataset.theme = t; try { localStorage.setItem("theme", t); } catch {} paint(); }); paint();
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (Date.now() - got > 10 * 60000) load(); else if (W && live) { toNow(); details(); } } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (Date.now() - got > 10 * 60000) { load(); follow(); } else if (W && live) { toNow(); details(); } } });
   setInterval(() => { if (document.hidden || !W) return; if (Date.now() - got > 30 * 60000) load(); if (live && !play) { goto(indexOf(Date.now())); show(); } stamp(); }, 60000);
   let wide = innerWidth; addEventListener("resize", () => { if (W && innerWidth !== wide) { wide = innerWidth; track(); goto(live ? indexOf(Date.now()) : at); show(); } });
 
-  const saved = store.get("forecast"); if (saved && Date.now() - saved.at < 3 * DAY) { try { use(saved.data, saved.at); } catch { W = null; } }
-  load().then(() => { if (!W || calm.matches || store.get("nudged")) return; store.set("nudged", 1); const now = indexOf(Date.now()); setTimeout(() => { if (live && !play) slide(now, now + 5, 700, () => slide(now + 5, now, 600, toNow, soft), soft); }, 900); });   // once: shows that the hours slide
+  const saved = store.get("forecast"); if (saved && Date.now() - saved.at < 3 * DAY) { try { keep(saved.data, saved.at); use(H, homeGot); } catch { W = H = null; } }
+  follow(); load().then(() => { if (!W || calm.matches || store.get("nudged")) return; store.set("nudged", 1); const now = indexOf(Date.now()); setTimeout(() => { if (live && !play) slide(now, now + 5, 700, () => slide(now + 5, now, 600, toNow, soft), soft); }, 900); });   // once: shows that the hours slide
 })();
