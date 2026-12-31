@@ -12,6 +12,7 @@
   const hourText = h => (h %= 24) === 12 ? "noon" : h === 0 ? "midnight" : (h % 12 || 12) + (h < 12 ? " am" : " pm");
   const clock = ms => f("c", { hour: "numeric", minute: "2-digit" }).format(ms).toLowerCase(), dayName = (ms, style = "short") => f("d" + style, { weekday: style }).format(ms);
   const deg = c => { const n = Math.round(c); return (n < 0 ? "−" + -n : Math.abs(n)) + "°"; };
+  const mph = kmh => Math.round(kmh / 1.609344);   // the forecast and the frost rule stay in km/h, only the words are in miles
   const skyOf = (c, day) => c <= 1 ? [day ? "sun" : "moon", day ? "Sunny" : "Clear"] : c === 2 ? [day ? "partly" : "partly-night", "Partly cloudy"] : c === 3 ? ["cloud", "Cloudy"] : c < 50 ? ["fog", "Foggy"] : c < 56 ? ["rain", "Drizzle"] : c < 58 ? ["rain", "Freezing drizzle"] : c < 66 ? ["rain", c === 61 ? "Light rain" : c === 65 ? "Heavy rain" : "Rain"] : c < 68 ? ["rain", "Freezing rain"] : c < 80 ? ["snow", c === 71 ? "Light snow" : c === 75 ? "Heavy snow" : "Snow"] : c < 83 ? ["rain", "Showers"] : c < 90 ? ["snow", "Snow showers"] : ["storm", "Thunderstorm"];
   const icon = (name, cls = "") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const kindOf = c => c >= 95 || (c >= 51 && c < 70) || (c >= 80 && c < 83) ? "Rain" : (c >= 70 && c < 80) || c === 85 || c === 86 ? "Snow" : "";
@@ -54,6 +55,7 @@
     for (let k = k0 + 1; k < k0 + 24 && k < W.n; k++) if (wet(k)) return `${wet(k)} from ${tag(k)}.`;
     return "Dry for the next 24 hours.";
   };
+  const wetAt = i => { const k = Math.floor(i); let mm = 0; for (let j = Math.max(0, k - 3); j <= k; j++) if (kindOf(W.h.weather_code[j]) === "Rain") mm += W.h.precipitation[j]; return clamp(mm / 0.6) * 0.85; };   // the ground stays wet for a while
   const glassText = i => { const k = Math.floor(i), a = W.frost[k], b = W.lying[k]; return W.icy[k] ? (b > 0.03 ? "Snow on the windshield." : "Ice on the windshield.") : a > 0.02 || b > 0.01 ? "A little frost on the glass." : "The windshield is clear."; };
 
   const setText = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
@@ -62,10 +64,10 @@
     const ms = live ? Date.now() : msOf(at), i = live ? indexOf(ms) : at, c = parts(ms), today = parts(Date.now()).day, code = raw("weather_code", i), light = Scene.sunHeight(ms) > -0.8, d = W.days.find(x => x.day === c.day) ?? W.days[W.days.length - 1];
     setText("when", live ? "Now" : (c.day === today ? "Today" : c.day === today + 1 ? "Tomorrow" : c.day === today - 1 ? "Yesterday" : dayName(ms, "long")) + ", " + hourText(c.hour));
     const temp = deg(val("temperature_2m", i)); if ($("temp").dataset.v !== temp) { $("temp").dataset.v = temp; $("temp").innerHTML = temp.replace("°", "<sup>°C</sup>"); }
-    setText("cond", skyOf(code, light)[1]); setText("feel", `Feels ${deg(val("apparent_temperature", i))}, wind ${Math.round(val("wind_speed_10m", i))} km/h`); setText("look", live ? outlook(i) : glassText(i));
+    setText("cond", skyOf(code, light)[1]); setText("feel", `Feels ${deg(val("apparent_temperature", i))}, wind ${mph(val("wind_speed_10m", i))} mph`); setText("look", live ? outlook(i) : glassText(i));
     showAnswer(ms);
     const kind = kindOf(code), mm = raw("precipitation", i), next = W.days.find(x => x.rise > ms), prev = [...W.days].reverse().find(x => x.set <= ms);
-    Scene.set({ ms, cloud: kind ? Math.max(96, val("cloud_cover", i)) : val("cloud_cover", i), rain: kind === "Rain" ? Math.max(0.3, mm) : 0, snow: kind === "Snow" ? Math.max(0.15, raw("snowfall", i)) : 0, fog: code === 45 || code === 48, wind: val("wind_speed_10m", i), ground: val("snow_depth", i), rise: d.rise, set: d.set, dark: next && prev ? (ms - prev.set) / (next.rise - prev.set) : 0.5, frost: val("frost", i), lying: val("lying", i) });
+    Scene.set({ ms, cloud: kind ? Math.max(96, val("cloud_cover", i)) : val("cloud_cover", i), rain: kind === "Rain" ? Math.max(0.3, mm) : 0, wet: kind === "Rain" ? 1 : wetAt(i), storm: code >= 95, snow: kind === "Snow" ? Math.max(0.15, raw("snowfall", i)) : 0, fog: code === 45 || code === 48, wind: val("wind_speed_10m", i), ground: val("snow_depth", i), dark: next && prev ? (ms - prev.set) / (next.rise - prev.set) : 0.5, frost: val("frost", i), lying: val("lying", i) });
     $("dot").style.top = yOf(val("temperature_2m", i)) - 26 + "px";
     $("back").hidden = live; $("hint").hidden = !live;
   };
@@ -117,7 +119,7 @@
       const rainText = d.cm >= 0.5 ? ` About ${Math.round(d.cm)} cm of snow.` : d.mm >= 0.3 ? ` About ${d.mm < 1 ? d.mm.toFixed(1) : Math.round(d.mm)} mm of rain.` : "", maybe = late ? "Probably " : "";
       const nightText = !n ? "Too far ahead to say." : n.yes ? `<strong>${maybe ? "Probably covers on." : "Covers on."}</strong> ${iceText(n)}` : `<strong>${maybe ? "Probably no covers." : "No covers."}</strong> Low ${deg(n.low)}. ${n.reason}`;
       return `<li><button type="button" class="row" data-day="${d.day}" aria-expanded="${open.has(String(d.day))}" aria-controls="m${k}"><span class="d">${name}</span>${icon(ic, "ic")}<span class="p">${amount}</span><span class="range" style="--l:${((d.lo - min) / span * 100).toFixed(1)}%;--r:${((max - d.hi) / span * 100).toFixed(1)}%"><span>${deg(d.lo)}</span><i></i><b>${deg(d.hi)}</b></span>${n ? `<span class="badge${n.yes ? " yes" : ""}${late ? " far" : ""}" role="img" aria-label="${late ? "Probably " : ""}${n.yes ? "covers on" : "no covers"}">${icon(n.yes ? "flake" : "check")}</span>` : "<span></span>"}${icon("down")}</button>
-        <div class="more" id="m${k}"><div><div class="steps">${steps}</div><p><strong>${word}.</strong> High ${deg(d.hi)}, gusts up to ${Math.round(d.gust)} km/h, UV ${Math.round(d.uv)}.${rainText}</p><p>${nightText}</p>${n ? `<button type="button" class="watch" data-from="${n.from}">${icon("play")}Watch this night</button>` : ""}</div></div></li>`;
+        <div class="more" id="m${k}"><div><div class="steps">${steps}</div><p><strong>${word}.</strong> High ${deg(d.hi)}, gusts up to ${mph(d.gust)} mph, UV ${Math.round(d.uv)}.${rainText}</p><p>${nightText}</p>${n ? `<button type="button" class="watch" data-from="${n.from}">${icon("play")}Watch this night</button>` : ""}</div></div></li>`;
     }).join("");
     $("weekNote").hidden = !far;
   };
@@ -134,7 +136,7 @@
     const now = Date.now(), i = indexOf(now), c = parts(now), d = W.days.find(x => x.day === c.day), v = key => val(key, i), p = clamp((now - d.rise) / (d.set - d.rise)), up = now > d.rise && now < d.set, x = 20 + 320 * p, y = 96 - Math.sin(Math.PI * p) * 78, len = Math.round((d.set - d.rise) / 60000);
     $("sun").innerHTML = `<svg viewBox="0 0 360 142" role="img" aria-label="Sunrise ${clock(d.rise)}, sunset ${clock(d.set)}"><path d="M20 96C80 -8 280 -8 340 96" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round" opacity="0"/><path d="${Array.from({ length: 41 }, (_, k) => (k ? "L" : "M") + (20 + 8 * k) + " " + (96 - Math.sin(Math.PI * k / 40) * 78).toFixed(1)).join("")}" fill="none" stroke="var(--line)" stroke-width="2.500"/><path d="M0 96H360" stroke="var(--line)"/>${up ? `<circle cx="${x}" cy="${y}" r="17" fill="var(--sun)" opacity=".22"/><circle cx="${x}" cy="${y}" r="10" fill="var(--sun)"/>` : ""}<text x="20" y="119">${clock(d.rise)}</text><text x="20" y="137" class="s">Sunrise</text><text x="180" y="66" text-anchor="middle">${Math.floor(len / 60)} h ${len % 60} min</text><text x="180" y="84" text-anchor="middle" class="s">of daylight</text><text x="340" y="119" text-anchor="end">${clock(d.set)}</text><text x="340" y="137" text-anchor="end" class="s">Sunset</text></svg>`;
     const dir = raw("wind_direction_10m", i), uv = v("uv_index"), hum = v("relative_humidity_2m"), vis = v("visibility") / 1000, dp = v("pressure_msl") - val("pressure_msl", Math.max(0, i - 3)), snow = v("snow_depth") * 100, aqi = air?.us_aqi[Math.max(0, air.time.findIndex(t => t * 1000 > now) - 1)];
-    const rows = [["Wind", `<svg style="transform:rotate(${dir + 180}deg)" aria-hidden="true"><use href="#i-arrow"/></svg>${Math.round(v("wind_speed_10m"))} km/h`, `From the ${DIRS[Math.round(dir / 45) % 8]}, gusts ${Math.round(v("wind_gusts_10m"))}`], ["Humidity", Math.round(hum) + "%", `Dew point ${deg(v("dew_point_2m"))}`],
+    const rows = [["Wind", `<svg style="transform:rotate(${dir + 180}deg)" aria-hidden="true"><use href="#i-arrow"/></svg>${mph(v("wind_speed_10m"))} mph`, `From the ${DIRS[Math.round(dir / 45) % 8]}, gusts ${mph(v("wind_gusts_10m"))}`], ["Humidity", Math.round(hum) + "%", `Dew point ${deg(v("dew_point_2m"))}`],
       ["UV", Math.round(uv), uv < 0.5 && !up ? `Peak today ${Math.round(d.uv)}` : uv < 3 ? "Low" : uv < 6 ? "Wear sunscreen" : "Strong, cover up"], ["Air quality", aqi == null ? "–" : Math.round(aqi), aqi == null ? "Not available" : aqi <= 50 ? "Good" : aqi <= 100 ? "Okay" : aqi <= 150 ? "Bad if you are sensitive" : "Unhealthy"],
       ["Visibility", (vis >= 10 ? Math.round(vis) : vis.toFixed(1)) + " km", vis >= 10 ? "Clear view" : vis >= 4 ? "A bit hazy" : "Drive carefully"], ["Pressure", Math.round(v("pressure_msl")) + " hPa", dp > 1 ? "Rising" : dp < -1 ? "Falling" : "Steady"],
       ["Moon", MOONS[Math.round(Scene.moonAge(now) * 8) % 8], Math.round((1 - Math.cos(Scene.moonAge(now) * 2 * Math.PI)) * 50) + "% lit"], ["Snow on the ground", snow < 0.5 ? "None" : Math.round(snow) + " cm", snow < 0.5 ? "" : "Estimate"]];
@@ -159,7 +161,7 @@
     catch { if (W) stamp(true); else { setText("cond", "No forecast yet"); setText("feel", "Check your internet, then try again."); setText("answerTitle", "Can't check the windshield"); setText("answerText", "Tap the round arrow at the top to try again."); } }
     busy = false; $("again").classList.remove("busy");
   };
-  const cover = on => { $("car").setAttribute("aria-pressed", on); $("car").setAttribute("aria-label", on ? "Take the covers off the car" : "Put the covers on the car"); };
+  const cover = on => { Scene.cover(on); $("car").setAttribute("aria-pressed", on); $("car").setAttribute("aria-label", on ? "Take the covers off the car" : "Put the covers on the car"); };
   $("car").addEventListener("click", () => cover($("car").getAttribute("aria-pressed") !== "true"));
   $("again").addEventListener("click", load);
   const paint = () => document.querySelector("meta[name=theme-color]").setAttribute("content", document.documentElement.dataset.theme === "light" ? "#EDF3FD" : "#0B1740");
